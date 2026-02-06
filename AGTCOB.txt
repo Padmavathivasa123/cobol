@@ -1,0 +1,250 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. AGTCOB.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+            SELECT INFILE ASSIGN TO DD1
+                   ORGANIZATION IS SEQUENTIAL
+                   ACCESS MODE IS SEQUENTIAL
+                   FILE STATUS IS WS-FS1.
+            SELECT ERRFILE ASSIGN TO DD2
+                   ORGANIZATION IS SEQUENTIAL
+                   ACCESS MODE IS SEQUENTIAL
+                   FILE STATUS IS WS-FS2.
+       DATA DIVISION.
+       FILE SECTION.
+       FD INFILE.
+       01 INREC.
+          05 I-AGENT-CODE   PIC X(5).
+          05 FILLER    PIC X.
+          05 I-AGENT-NAME   PIC X(10).
+          05 FILLER    PIC X.
+          05 I-STREET    PIC X(20).
+          05 FILLER    PIC X.
+          05 I-CITY    PIC X(20).
+          05 FILLER     PIC X.
+          05 I-STATE   PIC X(20).
+          05 FILLER   PIC X.
+          05 I-PIN    PIC 9(6).
+          05 FILLER   PIC X.
+          05 I-PHONE-NO    PIC 9(10).
+          05 FILLER    PIC X.
+          05 I-REGISTRATION-NO   PIC X(15).
+          05 FILLER    PIC X.
+          05 I-COMMISSION   PIC 9(2).
+          05 FILLER   PIC X(44).
+       FD ERRFILE.
+       01 ERRREC.
+          05 E-AGENT-CODE   PIC X(5).
+          05 FILLER    PIC X.
+          05 E-AGENT-NAME   PIC X(10).
+          05 FILLER    PIC X.
+          05 E-STREET   PIC X(20).
+          05 FILLER     PIC X.
+          05 E-CITY    PIC X(20).
+          05 FILLER    PIC X.
+          05 E-STATE   PIC X(20).
+          05 FILLER    PIC X.
+          05 E-PIN    PIC 9(6).
+          05 FILLER   PIC X.
+          05 E-PHONE-NO    PIC 9(10).
+          05 FILLER   PIC X.
+          05 E-REGISTRATION-NO   PIC X(15).
+          05 FILLER    PIC X.
+          05 E-COMMISSION    PIC 9(2).
+          05 FILLER    PIC X.
+          05 ERR-MSG    PIC X(16).
+          05 FILLER    PIC X(27).
+       WORKING-STORAGE SECTION.
+            EXEC SQL
+               INCLUDE INSAGDCL
+            END-EXEC.
+            EXEC SQL
+               INCLUDE SQLCA
+            END-EXEC.
+            EXEC SQL
+               DECLARE CUR1 CURSOR FOR
+               SELECT AGENT_CODE,AGENT_NAME,STREET,CITY,STATE,PIN,
+                  PHONE_NO,REGISTRATION_NO,COMMISSION
+               FROM TECN085.INSURANCE_AGENT
+            END-EXEC.
+       01 WS-STATUS.
+          05 WS-FS1 PIC 9(2).
+             88 FS1-SUCC VALUE 00.
+             88 FS1-EOF  VALUE 10.
+          05 WS-FS2 PIC 9(2).
+             88 FS2-SUCC VALUE 00.
+             88 FS2-EOF  VALUE 10.
+       01 WS-SQLCODE  PIC S9(4) SIGN LEADING SEPARATE.
+       01 WS-REGISTER-NO  PIC X(17).
+       01 WS-PHN-NO  PIC 9(12).
+       PROCEDURE DIVISION.
+       0000-MAIN-PARA.
+            PERFORM 1000-INIT-PARA THRU
+                    1000-INIT-PARA-EXIT.
+            PERFORM 2000-PROCESS-PARA THRU
+                    2000-PROCESS-PARA-EXIT.
+            PERFORM 9000-TERM-PARA THRU
+                    9000-TERM-PARA-EXIT.
+       0000-MAIN-PARA-EXIT.
+            EXIT.
+       1000-INIT-PARA.
+            INITIALIZE WS-FS1 WS-FS2.
+       1000-INIT-PARA-EXIT.
+            EXIT.
+       2000-PROCESS-PARA.
+            PERFORM 3000-OPEN-PARA THRU
+                    3000-OPEN-PARA-EXIT.
+            PERFORM 4000-READ-PARA THRU
+                    4000-READ-PARA-EXIT UNTIL FS1-EOF.
+            PERFORM 6000-CLOSE-PARA THRU
+                    6000-CLOSE-PARA-EXIT.
+       2000-PROCESS-PARA-EXIT.
+            EXIT.
+       3000-OPEN-PARA.
+            OPEN INPUT INFILE.
+                 EVALUATE TRUE
+                     WHEN FS1-SUCC
+                        DISPLAY "FILE OPEN SUCCESS"
+                     WHEN OTHER
+                        DISPLAY "FILE OPEN UNSUCCESS" WS-FS1
+                 END-EVALUATE
+            OPEN OUTPUT ERRFILE
+                 EVALUATE TRUE
+                     WHEN FS2-SUCC
+                        DISPLAY "FILE OPEN SUCCESS"
+                     WHEN OTHER
+                        DISPLAY "FILE OPEN UNSUCCESS" WS-FS2
+                 END-EVALUATE
+            EXEC SQL
+                OPEN CUR1
+            END-EXEC.
+            MOVE SQLCODE TO WS-SQLCODE
+            EVALUATE TRUE
+                WHEN SQLCODE = 0
+                   DISPLAY "OPEN SUCCESS"
+                WHEN OTHER
+                   DISPLAY "OPEN ERROR" WS-SQLCODE
+            END-EVALUATE.
+       3000-OPEN-PARA-EXIT.
+            EXIT.
+       4000-READ-PARA.
+            READ INFILE.
+                 EVALUATE TRUE
+                     WHEN FS1-SUCC
+                        DISPLAY "READ INFILE SUCCESS"
+                        PERFORM 4500-VALIDATION-PARA THRU
+                                4500-VALIDATION-PARA-EXIT
+                     WHEN FS1-EOF
+                        DISPLAY "END REACHED"
+                     WHEN OTHER
+                        DISPLAY "READ INFILE UNSUCCESS" WS-FS1
+                 END-EVALUATE.
+       4000-READ-PARA-EXIT.
+            EXIT.
+       4500-VALIDATION-PARA.
+            EVALUATE TRUE
+                WHEN I-AGENT-CODE NOT = SPACES AND
+                     I-AGENT-NAME NOT = SPACES AND
+                     I-STREET NOT = SPACES AND
+                     I-CITY NOT = SPACES AND
+                     I-STATE NOT = SPACES AND
+                     I-PIN IS NUMERIC AND
+                     I-REGISTRATION-NO NOT = SPACES AND
+                     I-COMMISSION IS NUMERIC
+                     DISPLAY "VALID SUCCESS"
+                     PERFORM 4600-MOVE-PARA THRU
+                             4600-MOVE-PARA-EXIT
+                WHEN OTHER
+                     DISPLAY "VALID UNSUCCESS"
+                     PERFORM 4700-ERROR-PARA THRU
+                             4700-ERROR-PARA-EXIT
+            END-EVALUATE.
+       4500-VALIDATION-PARA-EXIT.
+            EXIT.
+       4600-MOVE-PARA.
+            MOVE I-REGISTRATION-NO TO WS-REGISTER-NO
+            MOVE I-PHONE-NO TO WS-PHN-NO
+            MOVE I-AGENT-CODE TO HV2-AGENT-CODE
+            MOVE I-AGENT-NAME TO HV2-AGENT-NAME
+            MOVE I-STREET TO HV2-STREET
+            MOVE I-CITY TO HV2-CITY
+            MOVE I-STATE TO HV2-STATE
+            MOVE I-PIN TO HV2-PIN
+            MOVE WS-PHN-NO TO HV2-PHONE-NO
+            MOVE WS-REGISTER-NO TO HV2-REGISTRATION-NO
+            MOVE I-COMMISSION TO HV2-COMMISSION
+            EXEC SQL
+                 INSERT INTO INSURANCE_AGENT VALUES(:HV2-AGENT-CODE,
+                               :HV2-AGENT-NAME,
+                               :HV2-STREET,
+                               :HV2-CITY,
+                               :HV2-STATE,
+                               :HV2-PIN,
+                               :HV2-PHONE-NO,
+                               :HV2-REGISTRATION-NO,
+                               :HV2-COMMISSION)
+            END-EXEC.
+            MOVE SQLCODE TO WS-SQLCODE
+                 EVALUATE TRUE
+                     WHEN SQLCODE = 0
+                        DISPLAY "MOVE SUCCESS"
+                     WHEN OTHER
+                        DISPLAY "MOVE UNSUCCESS" WS-SQLCODE.
+       4600-MOVE-PARA-EXIT.
+            EXIT.
+       4700-ERROR-PARA.
+            MOVE INREC TO ERRREC.
+            EVALUATE TRUE
+                WHEN I-AGENT-CODE = SPACES
+                   MOVE "AGENT CODE EMPTY" TO ERR-MSG
+                WHEN I-AGENT-NAME = SPACES
+                   MOVE "NAME IS EMPTY" TO ERR-MSG
+                WHEN I-STREET = SPACES
+                   MOVE "STREET EMPTY" TO ERR-MSG
+                WHEN I-CITY = SPACES
+                   MOVE "CITY IS EMPTY" TO ERR-MSG
+                WHEN I-STATE = SPACES
+                   MOVE "CITY IS EMPTY" TO ERR-MSG
+                WHEN I-PIN NOT NUMERIC
+                   MOVE "PIN NOT NUMERIC" TO ERR-MSG
+                WHEN I-PHONE-NO NOT NUMERIC
+                   MOVE "PHONE NO NOT NUMERIC" TO ERR-MSG
+                WHEN I-COMMISSION NOT NUMERIC
+                   MOVE "ITS NOT NUMERIC" TO ERR-MSG
+                WHEN I-REGISTRATION-NO = SPACES
+                   MOVE "REGISTRATION NO NUMERIC" TO ERR-MSG
+                WHEN OTHER
+                   MOVE "OTHER ERR" TO ERR-MSG
+            END-EVALUATE.
+            WRITE ERRREC.
+                EVALUATE TRUE
+                    WHEN FS2-SUCC
+                       DISPLAY "ERR WRITE SUCCESS"
+                    WHEN OTHER
+                       DISPLAY "ERR WRITE UNSUCCESS" WS-FS2
+                END-EVALUATE.
+       4700-ERROR-PARA-EXIT.
+            EXIT.
+       6000-CLOSE-PARA.
+            CLOSE INFILE
+                EVALUATE TRUE
+                    WHEN FS1-SUCC
+                       DISPLAY "CLOSE SUCCESS"
+                    WHEN OTHER
+                       DISPLAY "CLOSE UNSUCCESS" WS-FS1
+                END-EVALUATE
+            CLOSE ERRFILE
+                EVALUATE TRUE
+                    WHEN FS2-SUCC
+                       DISPLAY "CLOSE SUCCESS"
+                    WHEN OTHER
+                       DISPLAY "CLOSE UNSUCCESS" WS-FS2
+                END-EVALUATE.
+       6000-CLOSE-PARA-EXIT.
+            EXIT.
+       9000-TERM-PARA.
+            EXIT.
+       9000-TERM-PARA-EXIT.
+            STOP RUN.
+
